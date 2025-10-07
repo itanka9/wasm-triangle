@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebGL + WASM (Manual)</title>
+    <meta charset="utf-8">
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <script>
+        let gl = null;
+        let wasmMemory = null;
+        
+        // Функция для чтения строк из WASM памяти
+        function readString(ptr) {
+            const memory = new Uint8Array(wasmMemory.buffer);
+            let str = '';
+            let i = 0;
+            while (memory[ptr + i] !== 0) {
+                str += String.fromCharCode(memory[ptr + i]);
+                i++;
+            }
+            return str;
+        }
+
+        const shadersMap = {};
+        let shaderIndex = 0;
+
+        const programsMap = {};
+        let programIndex = 0;
+
+        const buffersMap = {};
+        let bufferIndex = 0;
+
+        const locationsMap = {};
+        let locationIndex = 0;
+        
+        // Импорты для WASM
+        const imports = {
+            env: {
+                // Функции памяти
+                memory: new WebAssembly.Memory({ initial: 256 }),
+                
+                // Математические функции
+                sinf: Math.sin,
+                cosf: Math.cos,
+                
+                // WebGL функции
+                clearColor: (r, g, b, a) => gl.clearColor(r, g, b, a),
+                clear: (mask) => gl.clear(mask),
+                
+                createProgram: () => {
+                    const program = gl.createProgram();
+                    programIndex++;
+                    programsMap[programIndex] = program;
+                    return programIndex;
+                },
+                createShader: (type) => {
+                    const shader = gl.createShader(type);
+                    shaderIndex++;
+                    shadersMap[shaderIndex] = shader;
+                    return shaderIndex;
+                },
+                
+                shaderSource: (shader, sourcePtr) => {
+                    const source = readString(sourcePtr);
+                    gl.shaderSource(shadersMap[shader], source);
+                },
+                
+                compileShader: (shader) => gl.compileShader(shadersMap[shader]),
+                attachShader: (program, shader) => gl.attachShader(programsMap[program], shadersMap[shader]),
+                linkProgram: (program) => gl.linkProgram(programsMap[program]),
+                useProgram: (program) => gl.useProgram(programsMap[program]),
+                
+                getAttribLocation: (program, namePtr) => {
+                    const name = readString(namePtr);
+                    return gl.getAttribLocation(programsMap[program], name);
+                },
+                
+                getUniformLocation: (program, namePtr) => {
+                    const name = readString(namePtr);
+                    const location = gl.getUniformLocation(programsMap[program], name);
+                    locationIndex++;
+                    locationsMap[locationIndex] = location;
+                    return locationIndex;
+                },
+                
+                enableVertexAttribArray: (index) => gl.enableVertexAttribArray(index),
+                
+                vertexAttribPointer: (index, size, type, normalized, stride, pointer) => {
+                    gl.vertexAttribPointer(index, size, type, !!normalized, stride, pointer);
+                },
+                
+                drawArrays: (mode, first, count) => gl.drawArrays(mode, first, count),
+                
+                bufferData: (target, size, dataPtr, usage) => {
+                    // Создаем типизированный массив на основе указателя WASM
+                    const data = new Float32Array(wasmMemory.buffer, dataPtr, size / 4);
+                    gl.bufferData(target, data, usage);
+                },
+                
+                uniformMatrix4fv: (location, count, transpose, dataPtr) => {
+                    // Создаем типизированный массив для матрицы
+                    const data = new Float32Array(wasmMemory.buffer, dataPtr, 16);
+                    gl.uniformMatrix4fv(locationsMap[location], !!transpose, data);
+                },
+                
+                createBuffer: () => {
+                    const buffer = gl.createBuffer();
+                    bufferIndex++;
+                    buffersMap[bufferIndex] = buffer;
+                    return bufferIndex;
+                },
+                bindBuffer: (target, buffer) => gl.bindBuffer(target, buffersMap[buffer])
+            }
+        };
+        
+        async function init() {
+            try {
+                // Инициализация WebGL
+                const canvas = document.getElementById('canvas');
+                canvas.width = 800;
+                canvas.height = 600;
+                gl = canvas.getContext('webgl');
+                
+                if (!gl) {
+                    throw new Error('WebGL not supported');
+                }
+                
+                // Загрузка WASM модуля
+                const response = await fetch('triangle.wasm');
+                const bytes = await response.arrayBuffer();
+                const { instance } = await WebAssembly.instantiate(bytes, imports);
+                
+                // Сохраняем ссылку на память
+                wasmMemory = instance.exports.memory;
+                
+                // Инициализация и запуск анимации
+                instance.exports.init();
+                
+                function animate() {
+                    instance.exports.render();
+                    requestAnimationFrame(animate);
+                }
+                
+                animate();
+                
+            } catch (error) {
+                console.error('Error:', error);
+            }
+        }
+        
+        init();
+    </script>
+</body>
+</html>
