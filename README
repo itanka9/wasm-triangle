@@ -1,0 +1,6 @@
+WASM WebGL triangle demo
+========================
+
+A simple rotating WebGL triangle in pure Wasm (no emscripten). 
+
+[deepseek chat](https://chat.deepseek.com/share/zvl1yr87yaq5q3ugui)
