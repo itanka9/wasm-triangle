@@ -9,6 +9,7 @@
     <script>
         let gl = null;
         let wasmMemory = null;
+        let wasmInstance = null;
         
         // Функция для чтения строк из WASM памяти
         function readString(ptr) {
@@ -110,7 +111,14 @@
                     buffersMap[bufferIndex] = buffer;
                     return bufferIndex;
                 },
-                bindBuffer: (target, buffer) => gl.bindBuffer(target, buffersMap[buffer])
+                bindBuffer: (target, buffer) => gl.bindBuffer(target, buffersMap[buffer]),
+
+                requestAnimationFrame: (callbackPtr) => {
+                    const callback = () => {
+                        wasmInstance.exports.__indirect_function_table.get(callbackPtr)();
+                    };
+                    window.requestAnimationFrame(callback);
+                }
             }
         };
         
@@ -129,20 +137,15 @@
                 // Загрузка WASM модуля
                 const response = await fetch('triangle.wasm');
                 const bytes = await response.arrayBuffer();
-                const { instance } = await WebAssembly.instantiate(bytes, imports);
+                const  { instance } = await WebAssembly.instantiate(bytes, imports);
+                wasmInstance = instance;
                 
                 // Сохраняем ссылку на память
                 wasmMemory = instance.exports.memory;
                 
-                // Инициализация и запуск анимации
+                // Инициализация и запуск рендер-лупа
                 instance.exports.init();
-                
-                function animate() {
-                    instance.exports.render();
-                    requestAnimationFrame(animate);
-                }
-                
-                animate();
+                instance.exports.render();
                 
             } catch (error) {
                 console.error('Error:', error);

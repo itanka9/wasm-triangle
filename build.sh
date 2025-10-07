@@ -3,7 +3,7 @@ clang \
     -O3 \
     -nostdlib \
     -Wl,--no-entry \
-    -Wl,--export-all \
     -Wl,--allow-undefined \
+    -Wl,--export-table \
     -o triangle.wasm \
     triangle.c

@@ -7,6 +7,7 @@ typedef uint32_t GLuint;
 typedef uint32_t GLenum;
 typedef float GLfloat;
 
+
 // Импортируемые функции WebGL
 extern void clearColor(float r, float g, float b, float a);
 extern void clear(uint32_t mask);
@@ -27,6 +28,7 @@ extern void bufferData(uint32_t target, uint32_t size, const void* data, uint32_
 extern void uniformMatrix4fv(int32_t location, int32_t count, int32_t transpose, const float* value);
 extern uint32_t createBuffer(void);
 extern void bindBuffer(uint32_t target, uint32_t buffer);
+extern uint32_t requestAnimationFrame(void (*callback)(void));
 extern float cosf(float x);
 extern float sinf(float x);
 
@@ -43,6 +45,8 @@ extern float sinf(float x);
 static GLuint program;
 static GLuint vbo;
 static float rotation_angle = 0.0f;
+
+static GLint rotation_loc = 0;
 
 // Вершины треугольника
 static float vertices[] = {
@@ -102,10 +106,17 @@ void init_webgl() {
     GLuint pos_attrib = getAttribLocation(program, "aPos");
     enableVertexAttribArray(pos_attrib);
     vertexAttribPointer(pos_attrib, 3, GL_FLOAT, 0, 0, 0);
+
+    rotation_loc = getUniformLocation(program, "rotation");
 }
+
+void render();
 
 // Функция рендеринга
 void render_frame() {
+    requestAnimationFrame(render);
+
+    // Обновляем угол вращения
     rotation_angle += 0.01f;
     if (rotation_angle > 2 * 3.14159f) {
         rotation_angle = 0.0f;
@@ -126,7 +137,6 @@ void render_frame() {
     clear(GL_COLOR_BUFFER_BIT);
     
     // Устанавливаем uniform матрицу вращения
-    GLint rotation_loc = getUniformLocation(program, "rotation");
     uniformMatrix4fv(rotation_loc, 1, 0, rotation_matrix);
     
     // Рисуем треугольник
@@ -134,10 +144,12 @@ void render_frame() {
 }
 
 // Экспортируемые функции
+[[clang::export_name("init")]]
 void init() {
     init_webgl();
 }
 
+[[clang::export_name("render")]]
 void render() {
     render_frame();
 }
